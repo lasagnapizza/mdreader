@@ -25,7 +25,7 @@ from pygments.util import ClassNotFound  # noqa: E402
 
 APP_ID = "io.normal.MdReader"
 APP_NAME = "Markdown Reader"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 MD_SUFFIXES = (".md", ".markdown", ".mdown", ".mkd", ".mkdn", ".mdwn", ".mdtxt", ".mdtext")
 
 # --- rendering --------------------------------------------------------------
