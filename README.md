@@ -8,6 +8,7 @@ A Markdown viewer for GNOME. Not an editor. You open a `.md`, you read it.
 </p>
 
 - Renders like GitHub: tables, task lists, footnotes, alerts, highlighted code
+- Draws Mermaid diagrams, with [Pele](https://pele.run)
 - Reloads by itself when the file changes
 - Contents sidebar, find, zoom, print
 - Follows GNOME's dark mode and accent color

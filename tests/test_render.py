@@ -26,6 +26,10 @@ class RenderTest(unittest.TestCase):
         body, _ = mdreader.render("```nosuchlang\nx\n```\n")
         self.assertIn('<code class="language-nosuchlang">', body)
 
+    def test_mermaid_left_for_the_page(self):
+        body, _ = mdreader.render("```mermaid\ngraph TD\n  A[<b>] --> B\n```\n")
+        self.assertIn('<pre class="mermaid">graph TD\n  A[&lt;b&gt;] --&gt; B\n</pre>', body)
+
     def test_alerts(self):
         body, _ = mdreader.render("> [!WARNING]\n> Careful.\n")
         self.assertIn('class="alert alert-warning"', body)

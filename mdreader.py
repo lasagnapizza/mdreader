@@ -61,8 +61,11 @@ def slugify(text):
 
 
 def _highlight_block(match):
+    lang = html.unescape(match.group(1))
+    if lang == "mermaid":
+        return f'<pre class="mermaid">{match.group(2)}</pre>'  # drawn by Pele in the page
     try:
-        lexer = get_lexer_by_name(html.unescape(match.group(1)))
+        lexer = get_lexer_by_name(lang)
     except ClassNotFound:
         return match.group(0)
     return highlight(html.unescape(match.group(2)), lexer, FORMATTER)
@@ -149,7 +152,7 @@ h1,h2,h3,h4,h5,h6{margin:1.6em 0 .6em;font-weight:700;line-height:1.25}
 h1{font-size:2em;padding-bottom:.3em;border-bottom:1px solid var(--border)}
 h2{font-size:1.5em;padding-bottom:.3em;border-bottom:1px solid var(--border)}
 h3{font-size:1.25em}h4{font-size:1em}h5{font-size:.875em}h6{font-size:.85em;color:var(--muted)}
-p,ul,ol,dl,table,blockquote,details,.code-block{margin:0 0 1em}
+p,ul,ol,dl,table,blockquote,details,.code-block,.mermaid{margin:0 0 1em}
 ul,ol{padding-left:2em}
 li+li{margin-top:.25em}
 li>ul,li>ol{margin:.25em 0 0}
@@ -185,6 +188,9 @@ summary{cursor:pointer}
 .alert-title{margin:0 0 .25em;font-weight:600;color:var(--alert)}
 .alert-note{--alert:#0969da}.alert-tip{--alert:#1a7f37}.alert-important{--alert:#8250df}.alert-warning{--alert:#9a6700}.alert-caution{--alert:#cf222e}
 html.dark .alert-note{--alert:#4493f8}html.dark .alert-tip{--alert:#3fb950}html.dark .alert-important{--alert:#ab7df8}html.dark .alert-warning{--alert:#d29922}html.dark .alert-caution{--alert:#f85149}
+.mermaid{--pele-bg:var(--bg);--pele-fg:var(--fg);--pele-muted:var(--muted);--pele-line:var(--muted);--pele-surface:var(--subtle);--pele-surface-alt:var(--code);--pele-border:var(--border);--pele-accent:var(--accent);--pele-font-mono:var(--mono)}
+.mermaid>svg{display:block;margin:0 auto}
+.mermaid-error{margin:-.5em 0 1em;font:.8em/1.45 var(--mono);white-space:pre-wrap;color:var(--muted)}
 @media print{.copy{display:none}#content{max-width:none;padding:0}}
 """
 
@@ -192,6 +198,35 @@ PAGE_JS = r"""
 (() => {
   const post = (msg) => window.webkit.messageHandlers.mdreader.postMessage(msg);
   let current;
+  let diagrams = [];
+
+  function draw() {
+    for (const diagram of diagrams) diagram.destroy();
+    diagrams = [];
+    if (!window.pele) return;
+    for (const pre of document.querySelectorAll("#content pre.mermaid")) {
+      const box = document.createElement("div");
+      box.className = "mermaid";
+      pre.replaceWith(box);
+      let diagram, error;
+      try {
+        diagram = pele.mount(box, pre.textContent);
+        error = diagram.error;
+      } catch (e) {
+        error = e;
+      }
+      if (!error) {
+        diagrams.push(diagram);
+        continue;
+      }
+      // Keep the source readable and say why it is not a picture.
+      if (diagram) diagram.destroy();
+      const note = document.createElement("p");
+      note.className = "mermaid-error";
+      note.textContent = "Diagram error: " + (error.message || error);
+      box.replaceWith(pre, note);
+    }
+  }
 
   function decorate() {
     for (const pre of document.querySelectorAll("#content pre")) {
@@ -236,6 +271,7 @@ PAGE_JS = r"""
   window.mdreader = {
     setContent(html) {
       document.getElementById("content").innerHTML = html;
+      draw();
       decorate();
       current = undefined;
       spy();
@@ -250,10 +286,25 @@ PAGE_JS = r"""
     },
   };
 
+  draw();
   decorate();
   spy();
 })();
 """
+
+
+def _bundled(name):
+    """A vendored file: in vendor/ in a checkout, in share/mdreader once installed."""
+    here = os.path.dirname(os.path.realpath(__file__))
+    for path in (os.path.join(here, "vendor", name), os.path.join(here, os.pardir, "share", "mdreader", name)):
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as f:
+                return f.read()
+    return None
+
+
+# Pele draws ```mermaid blocks as SVG. Without it they stay code blocks.
+PELE_JS = _bundled("pele.global.js")
 
 
 def page(body, dark, accent):
@@ -310,6 +361,9 @@ class Window(Adw.ApplicationWindow):
         manager = self.webview.get_user_content_manager()
         manager.register_script_message_handler("mdreader", None)
         manager.connect("script-message-received::mdreader", self._on_page_message)
+        if PELE_JS:  # user scripts run in the order added, so pele exists for PAGE_JS
+            manager.add_script(WebKit.UserScript.new(PELE_JS, WebKit.UserContentInjectedFrames.TOP_FRAME,
+                                                     WebKit.UserScriptInjectionTime.END, None, None))
         manager.add_script(WebKit.UserScript.new(PAGE_JS, WebKit.UserContentInjectedFrames.TOP_FRAME,
                                                  WebKit.UserScriptInjectionTime.END, None, None))
         self.webview.connect("decide-policy", self._on_decide_policy)
